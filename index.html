@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <!-- PWA Setup -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="PinkCare">
+    <meta name="theme-color" content="#be185d">
+    
+    <!-- Icons -->
+    <link rel="icon" href="https://img.icons8.com/color/96/breast-cancer.png">
+    <link rel="apple-touch-icon" href="https://img.icons8.com/color/512/breast-cancer.png">
+    
+    <title>PinkCare 乳腺癌科研随访系统 (V15.4 离线兼容增强版)</title>
+    
+    <!-- Tailwind -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS for Excel Support -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#be185d',
+                        'primary-hover': '#9d174d',
+                        'primary-soft': '#fdf2f8',
+                        nodule: '#059669',
+                        'nodule-soft': '#ecfdf5',
+                        mdt: '#7c3aed',
+                        'mdt-soft': '#f5f3ff',
+                        warning: '#f59e0b',
+                        danger: '#ef4444',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Base Styles */
+        :root {
+            --primary: #be185d; --primary-soft: #fdf2f8;
+            --nodule: #059669; --nodule-soft: #ecfdf5;
+            --mdt: #7c3aed; --mdt-soft: #f5f3ff;
+            --warning: #f59e0b; --danger: #ef4444;
+            --text-main: #1e293b; --text-sub: #64748b; --text-light: #94a3b8;
+            --bg-body: #f8fafc; --bg-card: #ffffff; --border: #e2e8f0;
+            --shadow-sm: 0 1px 2px 0 rgba(0,0,0,0.05);
+        }
+        [data-theme='dark'], .dark {
+            --bg-body: #0f172a; --bg-card: #1e293b;
+            --text-main: #f1f5f9; --text-sub: #94a3b8; --text-light: #64748b;
+            --border: #334155; --primary-soft: #831843;
+            --nodule-soft: #064e3b; --mdt-soft: #4c1d95;
+        }
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
+            background: var(--bg-body); color: var(--text-main); height: 100vh; display: flex; flex-direction: column; overflow: hidden; padding-top: env(safe-area-inset-top); -webkit-user-select: none; user-select: none; 
+        }
+        input, textarea, select { -webkit-user-select: text; user-select: text; }
+        
+        /* Layout */
+        header { background: var(--bg-card); height: 64px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 200; flex-shrink: 0; }
+        h1 { color: var(--primary); font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+        .layout { display: flex; flex: 1; overflow: hidden; position: relative; }
+        main { flex: 1; padding: 20px; overflow-y: auto; -webkit-overflow-scrolling: touch; scroll-behavior: smooth; }
+        aside { width: 260px; background: var(--bg-card); border-right: 1px solid var(--border); padding: 20px 12px; display: flex; flex-direction: column; overflow-y: auto; transition: transform 0.3s; z-index: 180; }
+        
+        /* Components */
+        .btn-outline { background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main); font-size: 12px; padding: 6px 12px; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+        .card { background: var(--bg-card); border-radius: 12px; padding: 20px; box-shadow: var(--shadow-sm); margin-bottom: 20px; border: 1px solid var(--border); }
+        .status-badge { font-size: 10px; padding: 2px 8px; border-radius: 12px; background: var(--primary-soft); color: var(--primary); border: 1px solid var(--border); }
+        
+        /* Nav Buttons */
+        .nav-category { font-size: 11px; color: var(--text-light); padding: 0 12px 8px; font-weight: 700; margin-top: 10px; text-transform: uppercase; }
+        button.nav-btn { background: transparent; border: none; padding: 12px 14px; text-align: left; cursor: pointer; font-size: 14px; color: var(--text-sub); display: flex; align-items: center; gap: 10px; font-weight: 500; width: 100%; border-radius: 8px; margin-bottom: 2px; }
+        button.nav-btn.active { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+        button.nav-btn.nodule-active { background: var(--nodule-soft); color: var(--nodule); font-weight: 700; }
+        button.nav-btn.mdt-active { background: var(--mdt-soft); color: var(--mdt); font-weight: 700; }
+
+        /* Mobile */
+        @media (max-width: 768px) {
+            aside { position: fixed; left: -265px; top: 64px; bottom: 0; width: 260px; box-shadow: 4px 0 15px rgba(0,0,0,0.1); }
+            aside.open { transform: translateX(265px); }
+            .side-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 170; display: none; backdrop-filter: blur(2px); }
+            .side-overlay.active { display: block; }
+            .bottom-nav { display: flex; position: fixed; bottom: 0; left: 0; width: 100%; background: var(--bg-card); height: 64px; border-top: 1px solid var(--border); z-index: 130; padding-bottom: env(safe-area-inset-bottom); justify-content: space-around; align-items: center; }
+            .b-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; font-size: 10px; color: var(--text-light); gap: 4px; }
+            .b-nav-item.active { color: var(--primary); font-weight: 700; }
+            .b-nav-add { width: 48px; height: 48px; background: var(--primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; transform: translateY(-12px); border: 4px solid var(--bg-card); box-shadow: 0 4px 10px rgba(190, 24, 93, 0.3); }
+            main { padding: 15px; padding-bottom: 80px; }
+        }
+        @media (min-width: 769px) { .bottom-nav, .menu-btn { display: none; } }
+
+        /* Specifics */
+        .patient-card { display: flex; align-items: center; padding: 15px; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 10px; background: var(--bg-card); cursor: pointer; color: var(--text-main); }
+        .avatar { width: 40px; height: 40px; background: var(--primary-soft); color: var(--primary); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 800; margin-right: 12px; flex-shrink: 0; }
+        .avatar.nodule { background: var(--nodule-soft); color: var(--nodule); }
+        .avatar.mdt-av { background: var(--mdt-soft); color: var(--mdt); }
+        .tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 700; margin-right: 5px; }
+        .tag-stage { background: #eff6ff; color: #2563eb; } 
+        .tag-birads { background: #f0fdf4; color: #15803d; } 
+        .tag-overdue { background: #fee2e2; color: #ef4444; }
+        .tag-near { background: #fef3c7; color: #d97706; }
+
+        /* Modal */
+        .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); z-index: 300; display: none; align-items: center; justify-content: center; }
+        .modal { background: var(--bg-card); width: 600px; max-width: 95%; max-height: 90vh; overflow-y: auto; border-radius: 20px; padding: 25px; position: relative; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); color: var(--text-main); }
+        .ocr-loading { position: absolute; inset: 0; background: rgba(255,255,255,0.95); z-index: 310; display: none; align-items: center; justify-content: center; flex-direction: column; text-align: center; padding: 20px; }
+        [data-theme='dark'] .ocr-loading { background: rgba(15, 23, 42, 0.95); }
+        
+        .modal-input { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-body); color: var(--text-main); font-size: 14px; margin-bottom: 8px; outline: none; -webkit-appearance: none; }
+        .modal-input:focus { border-color: var(--primary); }
+        .input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .form-title { font-size: 11px; color: var(--text-light); font-weight: 700; margin: 12px 0 6px; text-transform: uppercase; border-bottom: 1px dashed var(--border); padding-bottom: 4px; }
+        
+        .kpi-card-new { border-radius: 16px; padding: 16px; color: white; position: relative; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); border: none; display: flex; flex-direction: column; justify-content: space-between; height: 110px; }
+        .kpi-num { font-size: 32px; font-weight: 800; line-height: 1; }
+        
+        #toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: #1e293b; color: white; padding: 10px 20px; border-radius: 30px; font-size: 13px; z-index: 1000; display: none; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+        .search-container { position: sticky; top: -20px; background: var(--bg-body); z-index: 10; padding-top: 5px; padding-bottom: 15px; }
+        .search-bar { width: 100%; padding: 12px 15px; border: 1px solid var(--border); border-radius: 12px; font-size: 14px; margin-bottom: 10px; background: var(--bg-card); color: var(--text-main); box-sizing: border-box; outline: none; }
+        
+        .trend-card { background: linear-gradient(135deg, var(--primary-soft) 0%, var(--bg-card) 100%); border-left: 5px solid var(--primary); padding: 15px; border-radius: 12px; margin-bottom: 15px; border: 1px solid var(--border); }
+        
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @keyframes pulse-red { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .pulse-danger { animation: pulse-red 2s infinite; }
+    </style>
+</head>
+<body class="transition-colors duration-200">
+
+    <header>
+        <div class="flex items-center gap-4">
+            <div class="menu-btn text-2xl cursor-pointer" onclick="toggleSidebar(true)">☰</div>
+            <h1>🎀 PinkCare</h1>
+            <div class="status-badge" id="syncLabel">V15.4 离线兼容版</div>
+        </div>
+        <div class="flex items-center gap-2">
+            <button class="btn-outline" onclick="toggleDarkMode()">🌓</button>
+        </div>
+    </header>
+
+    <div class="layout">
+        <aside id="sidebar">
+            <div class="nav-category">核心业务</div>
+            <button class="nav-btn active" id="side-dashboard" onclick="navigate('dashboard', this)"><span>📊</span> 随访概览</button>
+            <button class="nav-btn" id="side-patients" onclick="navigate('patients', this)"><span>🧬</span> 乳腺癌档案</button>
+            <button class="nav-btn" id="side-nodules" onclick="navigate('nodules', this)"><span>🟢</span> 结节良性管理</button>
+            <button class="nav-btn" id="side-mdt" onclick="navigate('mdt', this)"><span>🗣️</span> MDT 会诊中心</button>
+            
+            <div class="nav-category">科研与工具</div>
+            <button class="nav-btn" id="side-research" onclick="navigate('research', this)"><span>📈</span> 真实世界数据 (RWD)</button>
+            <button class="nav-btn" id="side-ideas" onclick="navigate('ideas', this)"><span>💡</span> 科研思路挖掘</button>
+            <button class="nav-btn" id="side-guidelines" onclick="navigate('guidelines', this)"><span>📚</span> 指南速查</button>
+            <button class="nav-btn" id="side-bsa" onclick="navigate('bsa', this)"><span>📏</span> 剂量计算器</button>
+            
+            <div class="mt-auto pt-5 border-t border-gray-100 dark:border-gray-800">
+                <label class="nav-btn cursor-pointer"><span>📥</span> 导入 Excel <input type="file" id="excelInput" onchange="handleExcelImport(this)" accept=".xlsx, .xls" class="hidden"></label>
+                <button class="nav-btn" onclick="exportToExcel()"><span>📤</span> 导出 Excel</button>
+                <button class="nav-btn opacity-50" onclick="resetApp()"><span>🔄</span> 重置系统</button>
+            </div>
+        </aside>
+
+        <div class="side-overlay" id="sideOverlay" onclick="toggleSidebar(false)"></div>
+        <main id="app-content"></main>
+    </div>
+
+    <!-- Mobile Bottom Nav -->
+    <div class="bottom-nav">
+        <div class="b-nav-item active" id="m-dashboard" onclick="navigate('dashboard', this)"><span>📊</span>概览</div>
+        <div class="b-nav-item" id="m-patients" onclick="navigate('patients', this)"><span>🧬</span>癌症</div>
+        <div class="b-nav-item" onclick="openPatientModal()"><div class="b-nav-add">＋</div></div>
+        <div class="b-nav-item" id="m-mdt" onclick="navigate('mdt', this)"><span>🗣️</span>MDT</div>
+        <div class="b-nav-item" id="m-research" onclick="navigate('research', this)"><span>📈</span>RWD</div>
+    </div>
+
+    <!-- Patient Edit/Add Modal -->
+    <div id="patientModal" class="modal-mask">
+        <div class="modal">
+            <div id="ocrLoader" class="ocr-loading">
+                <div class="w-10 h-10 border-4 border-gray-200 border-t-pink-600 rounded-full animate-spin mb-4"></div>
+                <div class="font-bold text-slate-800 dark:text-white" id="ocrTitle">🤖 AI 正在识别病历...</div>
+                <div id="ocrStatusText" class="text-xs text-gray-500 mt-2 px-10">正在进行智能压缩与预处理...</div>
+            </div>
+            
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold">档案录入</h2>
+                <span onclick="closePatientModal()" class="cursor-pointer text-2xl text-gray-400">&times;</span>
+            </div>
+
+            <div class="mb-4">
+                <button class="btn-outline w-full p-4 border-dashed border-pink-600 text-pink-600 flex items-center justify-center gap-2" onclick="document.getElementById('ocrInput').click()">
+                    <span>📷</span> 拍照/上传病历精准识别
+                </button>
+                <input type="file" id="ocrInput" accept="image/*" class="hidden" onchange="handleRealImageOCR(this)">
+                <p class="text-[10px] text-center text-gray-400 mt-2 italic">提示：请对准病理结论或检查日期区域拍摄</p>
+            </div>
+
+            <form id="patientForm" onsubmit="handleFormSubmit(event)">
+                <input type="hidden" id="pId">
+                <div class="input-row mb-4">
+                    <select id="pCategory" onchange="setModalType(this.value)" class="modal-input"><option value="cancer">🧬 乳腺癌档案</option><option value="nodule">🟢 结节随访</option></select>
+                </div>
+
+                <div class="form-title">👤 基本信息</div>
+                <div class="input-row">
+                    <input type="text" id="pName" placeholder="姓名" required class="modal-input">
+                    <select id="pGender" class="modal-input"><option>女</option><option>男</option></select>
+                </div>
+                <div class="input-row"><input type="number" id="pAge" placeholder="年龄" class="modal-input"><input type="text" id="pPhone" placeholder="电话" class="modal-input"></div>
+
+                <div class="form-title">🏥 临床详情</div>
+                <input type="text" id="pDiagnosis" placeholder="诊断结论" class="modal-input">
+
+                <div class="field-cancer">
+                    <div class="form-title">📊 专科指标</div>
+                    <div class="input-row">
+                        <input type="text" id="pStage" placeholder="分期 (如 IIA)" class="modal-input">
+                        <select id="pType" class="modal-input" onchange="autoSuggestNextVisit()">
+                            <option value="">分子分型</option>
+                            <option>Luminal A</option><option>Luminal B</option><option>HER2 阳性</option><option>三阴性</option>
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2"><input type="text" id="pER" placeholder="ER" class="modal-input"><input type="text" id="pHER2" placeholder="HER2" class="modal-input"><input type="text" id="pKi67" placeholder="Ki67" class="modal-input"></div>
+                </div>
+
+                <div class="field-nodule hidden">
+                    <div class="form-title">🟢 结节指标</div>
+                    <div class="input-row">
+                        <select id="pBirads" class="modal-input" onchange="autoSuggestNextVisit()">
+                            <option value="">BI-RADS</option>
+                            <option value="2">2类</option><option value="3">3类</option><option value="4a">4a类</option><option value="4b">4b类</option><option value="4c">4c类</option><option value="5">5类</option>
+                        </select>
+                        <input type="text" id="pNoduleSize" placeholder="最大径(cm)" class="modal-input">
+                    </div>
+                </div>
+
+                <div class="form-title">📅 随访排程</div>
+                <div class="input-row">
+                    <div><label class="text-[10px] text-gray-400">检查日期</label><input type="date" id="pDiagDate" class="modal-input" onchange="autoSuggestNextVisit()"></div>
+                    <div><label class="text-[10px] text-gray-400">下次随访</label><input type="date" id="pNextVisit" class="modal-input"></div>
+                </div>
+                <div id="suggestLabel" class="text-[10px] text-primary italic mb-2"></div>
+
+                <button type="submit" id="saveBtn" class="w-full mt-3 p-3 text-white rounded-lg font-bold bg-pink-700">保存档案</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- API Key Help Modal -->
+    <div id="apiKeyModal" class="modal-mask" style="z-index: 400;">
+        <div class="modal">
+            <h2 class="text-lg font-bold mb-4">🔑 需要配置 API Key</h2>
+            <p class="text-sm text-gray-600 mb-4 leading-relaxed">
+                你现在是在本地运行该文件。为了实现拍照识别功能，需要填入你自己的 **Google AI API Key**（免费获取）。
+            </p>
+            <ol class="text-xs text-gray-500 list-decimal pl-5 space-y-2 mb-4">
+                <li>访问 <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-pink-600 underline">Google AI Studio</a> 并登录。</li>
+                <li>点击 "Create API key in new project"。</li>
+                <li>复制生成的 Key 填入下方。</li>
+            </ol>
+            <input type="password" id="inputKey" placeholder="在此粘贴你的 API Key" class="modal-input">
+            <div class="flex gap-2">
+                <button class="btn-outline flex-1 bg-pink-600 text-white border-none font-bold" onclick="saveKey()">保存并继续</button>
+                <button class="btn-outline flex-1" onclick="document.getElementById('apiKeyModal').style.display='none'">稍后配置</button>
+            </div>
+            <p class="text-[10px] text-gray-400 mt-4 text-center">Key 会保存在你本地浏览器，不会上传给任何人。</p>
+        </div>
+    </div>
+
+    <div id="toast"></div>
+
+    <script>
+        const LOCAL_KEY = 'pink_v15_data';
+        // 关键逻辑：检测环境变量或本地存储的 Key
+        let apiKey = ""; 
+
+        let patients = JSON.parse(localStorage.getItem(LOCAL_KEY)) || [
+            { id: 's1', category: 'cancer', name: "王晓兰", gender: "女", age: 52, stage: "IIA", er: "90%", ki67: "15%", type: "Luminal A", diagDate: "2024-01-10", nextVisit: "2024-07-10" }
+        ];
+        
+        let currentView = 'dashboard', searchVal = '', activeGuide = 'CSCO';
+
+        const FIELD_MAP = { category: '档案类型', name: '姓名', gender: '性别', age: '年龄', phone: '电话', diagnosis: '临床诊断', stage: '分期', type: '分子分型', er: 'ER', her2: 'HER2', ki67: 'Ki67', birads: 'BI-RADS分级', noduleSize: '结节大小(cm)', diagDate: '首诊日期', nextVisit: '下次随访' };
+        const REVERSE_FIELD_MAP = Object.fromEntries(Object.entries(FIELD_MAP).map(([k, v]) => [v, k]));
+
+        // --- 核心修复：处理本地离线下的 Key 问题 ---
+
+        function saveKey() {
+            const val = document.getElementById('inputKey').value;
+            if (val) {
+                localStorage.setItem('pink_user_api_key', val);
+                apiKey = val;
+                document.getElementById('apiKeyModal').style.display = 'none';
+                showToast('✅ Key 已本地保存');
+            }
+        }
+
+        async function robustPreprocess(file) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                const objectUrl = URL.createObjectURL(file);
+                img.onload = () => {
+                    URL.revokeObjectURL(objectUrl);
+                    const canvas = document.createElement('canvas');
+                    let width = img.width, height = img.height;
+                    const MAX_SIDE = 1600;
+                    if (width > MAX_SIDE || height > MAX_SIDE) {
+                        if (width > height) { height *= MAX_SIDE / width; width = MAX_SIDE; }
+                        else { width *= MAX_SIDE / height; height = MAX_SIDE; }
+                    }
+                    canvas.width = width; canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+                    resolve(canvas.toDataURL('image/jpeg', 0.7).split(',')[1]);
+                };
+                img.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error("LoadError")); };
+                img.src = objectUrl;
+            });
+        }
+
+        async function handleRealImageOCR(input) {
+            // 检查 Key 是否存在
+            const savedKey = localStorage.getItem('pink_user_api_key');
+            if (!apiKey && !savedKey) {
+                document.getElementById('apiKeyModal').style.display = 'flex';
+                input.value = "";
+                return;
+            }
+            if (!apiKey) apiKey = savedKey;
+
+            if(!input.files?.length) return;
+            const statusLabel = document.getElementById('ocrStatusText');
+            document.getElementById('ocrLoader').style.display = 'flex';
+            
+            try {
+                statusLabel.innerText = "正在重采样并抗噪处理...";
+                const base64 = await robustPreprocess(input.files[0]);
+                
+                statusLabel.innerText = "上传 AI 解析中...";
+                const prompt = `你是一位乳腺外科医生。提取JSON：category(cancer/nodule), name, age, gender, stage, type(Luminal A/B, HER2阳性, 三阴性), er, her2, ki67, birads, noduleSize, diagDate(YYYY-MM-DD)。内容精准纠错。`;
+
+                const res = await callGeminiVision(prompt, base64);
+                if(res) { 
+                    setModalType(res.category || 'cancer');
+                    document.getElementById('pCategory').value = res.category || 'cancer';
+                    fillForm(res); 
+                    autoSuggestNextVisit(); 
+                    showToast('✅ AI 精准识别成功'); 
+                }
+            } catch (err) { 
+                console.error(err);
+                showToast('❌ 识别受阻：请确保 Key 有效或网络畅通'); 
+            } finally { 
+                document.getElementById('ocrLoader').style.display = 'none'; 
+                input.value = ""; 
+            }
+        }
+
+        async function callGeminiVision(prompt, base64) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = { 
+                contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: "image/jpeg", data: base64 } }] }], 
+                generationConfig: { responseMimeType: "application/json" } 
+            };
+            
+            const response = await fetch(url, { method: 'POST', body: JSON.stringify(payload) });
+            if (!response.ok) throw new Error("API Error");
+            const data = await response.json();
+            const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            return text ? JSON.parse(text) : null;
+        }
+
+        // --- 业务功能 ---
+
+        function getVisitStatus(nextVisitDate) {
+            if (!nextVisitDate) return 'none';
+            const today = new Date(); today.setHours(0,0,0,0);
+            const visit = new Date(nextVisitDate); visit.setHours(0,0,0,0);
+            if (visit < today) return 'overdue';
+            const diffDays = Math.ceil((visit - today) / (1000 * 60 * 60 * 24));
+            return diffDays <= 7 ? 'near' : 'normal';
+        }
+
+        function navigate(view, el) {
+            currentView = view;
+            document.querySelectorAll('.nav-btn, .b-nav-item').forEach(b => b.classList.remove('active', 'nodule-active', 'mdt-active'));
+            const sideEl = document.getElementById('side-'+view);
+            if(sideEl) sideEl.classList.add(view === 'nodules' ? 'nodule-active' : (view === 'mdt' ? 'mdt-active' : 'active'));
+            render();
+            if(window.innerWidth <= 768) toggleSidebar(false);
+        }
+
+        function render() {
+            const c = document.getElementById('app-content');
+            c.scrollTop = 0;
+            if(currentView === 'dashboard') renderDashboard(c);
+            else if(currentView === 'patients') renderList(c, 'cancer');
+            else if(currentView === 'nodules') renderList(c, 'nodule');
+            else if(currentView === 'mdt') renderMDT(c);
+            else if(currentView === 'research') renderResearch(c);
+            else if(currentView === 'ideas') renderIdeas(c);
+            else if(currentView === 'guidelines') renderGuidelines(c);
+            else if(currentView === 'bsa') renderBSA(c);
+        }
+
+        function renderDashboard(c) {
+            const cancerCount = patients.filter(p => p.category === 'cancer').length;
+            const noduleCount = patients.filter(p => p.category === 'nodule').length;
+            const overdue = patients.filter(p => getVisitStatus(p.nextVisit) === 'overdue');
+            const near = patients.filter(p => getVisitStatus(p.nextVisit) === 'near');
+
+            c.innerHTML = `
+                <div class="mb-5"><h2 class="text-2xl font-bold">随访概览</h2></div>
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                    <div class="kpi-card-new bg-pink-600"><div class="text-xs opacity-80">癌症档案</div><div class="kpi-num">${cancerCount}</div></div>
+                    <div class="kpi-card-new bg-emerald-600"><div class="text-xs opacity-80">结节队列</div><div class="kpi-num">${noduleCount}</div></div>
+                    <div class="kpi-card-new bg-danger ${overdue.length > 0 ? 'pulse-danger' : ''}"><div class="text-xs opacity-80">逾期</div><div class="kpi-num">${overdue.length}</div></div>
+                    <div class="kpi-card-new bg-warning"><div class="text-xs opacity-80">临期</div><div class="kpi-num">${near.length}</div></div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="card"><h3 class="font-bold mb-4">🚨 紧迫任务</h3>${[...overdue, ...near].slice(0,5).map(p => `<div class="flex justify-between p-2 mb-1 bg-slate-50 dark:bg-slate-800 rounded border-l-4 ${getVisitStatus(p.nextVisit)==='overdue'?'border-danger':'border-warning'}"><span class="text-xs font-bold">${p.name}</span><span class="text-[10px] opacity-60">${p.nextVisit}</span></div>`).join('') || '<p class="text-center text-xs opacity-40 py-5">暂无异常</p>'}</div>
+                    <div class="card"><h3 class="font-bold mb-4 text-sm opacity-60">本地管理</h3><button class="btn-outline w-full h-12 bg-slate-800 text-white font-bold mb-2" onclick="openPatientModal()">📷 立即拍照识别</button><button class="btn-outline w-full h-10 border-pink-600 text-pink-600 font-bold" onclick="exportToExcel()">📤 导出备份</button></div>
+                </div>`;
+        }
+
+        function renderList(c, cat) {
+            const list = patients.filter(p => p.category === cat && (!searchVal || p.name.includes(searchVal)));
+            const color = cat === 'cancer' ? 'var(--primary)' : 'var(--nodule)';
+            c.innerHTML = `
+                <div class="search-container">
+                    <div class="flex justify-between items-center mb-3">
+                        <h2 class="text-lg font-bold" style="color:${color}">${cat==='cancer'?'🧬 癌症档案':'🟢 结节随访'}</h2>
+                        <button class="btn-outline text-white border-none" style="background:${color}" onclick="openPatientModal(null, '${cat}')">+ 新增</button>
+                    </div>
+                    <input type="text" class="search-bar" placeholder="🔍 搜索姓名..." oninput="searchVal=this.value;render()" value="${searchVal}">
+                </div>
+                <div class="flex flex-col gap-2">
+                    ${list.map(p => `<div class="patient-card" onclick="openPatientModal('${p.id}')">
+                        <div class="avatar ${cat==='nodule'?'nodule':''}">${p.name[0]}</div>
+                        <div class="flex-1">
+                            <div class="font-bold flex justify-between"><span>${p.name} <span class="tag ${cat==='cancer'?'tag-stage':'tag-birads'}">${cat==='cancer'? (p.stage||'NA') : 'BI-RADS '+p.birads}</span></span></div>
+                            <div class="text-[11px] mt-1 opacity-60">复查: ${p.nextVisit || '未定'}</div>
+                        </div>
+                    </div>`).join('')}
+                </div>`;
+        }
+
+        function fillForm(data) {
+            const keys = ['Name','Gender','Age','Diagnosis','Stage','Type','ER','HER2','Ki67','Birads','NoduleSize','DiagDate'];
+            keys.forEach(k => { 
+                const el = document.getElementById('p' + k); 
+                const val = data[k.charAt(0).toLowerCase() + k.slice(1)];
+                if(el && val) el.value = val; 
+            });
+        }
+
+        function autoSuggestNextVisit() {
+            const cat = document.getElementById('pCategory').value;
+            const d = document.getElementById('pDiagDate').value;
+            if (!d) return;
+            const date = new Date(d);
+            let m = 6;
+            if(cat === 'cancer') m = (['三阴性','HER2 阳性'].includes(document.getElementById('pType').value)) ? 3 : 6;
+            else m = document.getElementById('pBirads').value === '3' ? 6 : (document.getElementById('pBirads').value.startsWith('4')?1:12);
+            date.setMonth(date.getMonth() + m);
+            document.getElementById('pNextVisit').value = date.toISOString().split('T')[0];
+            document.getElementById('suggestLabel').innerText = `✨ 智能排程: 间隔${m}个月`;
+        }
+
+        function exportToExcel() {
+            const excelData = patients.map(p => { const r = {}; Object.keys(FIELD_MAP).forEach(k => { let val = p[k] || ''; if(k === 'category') val = val === 'cancer' ? '癌症档案' : '结节档案'; r[FIELD_MAP[k]] = val; }); return r; });
+            const ws = XLSX.utils.json_to_sheet(excelData); const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "随访库");
+            XLSX.writeFile(wb, `PinkCareBackup.xlsx`); showToast('✅ 导出成功');
+        }
+
+        function handleExcelImport(input) {
+            if(!input.files?.[0]) return;
+            const r = new FileReader();
+            r.onload = (e) => {
+                const d = new Uint8Array(e.target.result), wb = XLSX.read(d, {type:'array'});
+                const json = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+                const news = json.map(row => { const p = { id: Date.now()+Math.random().toString() }; Object.keys(row).forEach(h => { if(REVERSE_FIELD_MAP[h]) p[REVERSE_FIELD_MAP[h]] = row[h]; }); if(p.category==='癌症档案') p.category='cancer'; return p; });
+                patients = [...news, ...patients]; localStorage.setItem(LOCAL_KEY, JSON.stringify(patients)); render(); showToast(`导入 ${news.length} 条数据`);
+                input.value = "";
+            };
+            r.readAsArrayBuffer(input.files[0]);
+        }
+
+        function setModalType(t) {
+            document.querySelector('.field-cancer').classList.toggle('hidden', t !== 'cancer');
+            document.querySelector('.field-nodule').classList.toggle('hidden', t === 'cancer');
+        }
+
+        function openPatientModal(id, cat='cancer') {
+            document.getElementById('patientForm').reset();
+            document.getElementById('pId').value = id || '';
+            document.getElementById('suggestLabel').innerText = "";
+            if(id) { 
+                const p = patients.find(x=>x.id===id); 
+                if(p) { document.getElementById('pCategory').value = p.category; setModalType(p.category); Object.keys(p).forEach(k => { const el = document.getElementById('p'+k.charAt(0).toUpperCase()+k.slice(1)); if(el) el.value = p[k]; }); } 
+            } else { setModalType(cat); document.getElementById('pCategory').value = cat; }
+            document.getElementById('patientModal').style.display='flex';
+        }
+
+        function closePatientModal() { document.getElementById('patientModal').style.display='none'; }
+
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('pId').value, cat = document.getElementById('pCategory').value;
+            const data = { id: id || Date.now().toString(), category: cat };
+            ['Name','Gender','Age','Phone','Diagnosis','Stage','Type','ER','HER2','Ki67','Birads','NoduleSize','DiagDate','NextVisit'].forEach(k => { const el = document.getElementById('p'+k); if(el) data[k.charAt(0).toLowerCase()+k.slice(1)] = el.value; });
+            if(id) { const i = patients.findIndex(x=>x.id===id); patients[i] = data; } else patients.unshift(data);
+            localStorage.setItem(LOCAL_KEY, JSON.stringify(patients)); closePatientModal(); render(); showToast('已保存');
+        }
+
+        function renderGuidelines(c) {
+            const data = { 'CSCO': [ { t: 'TNBC 新辅助', c: '紫杉/卡铂 + PD-1', b: 'I级' } ], 'NCCN': [ { t: 'HR+ 高危', c: 'Abemaciclib (2年)', b: 'Cat 1' } ], 'StGallen': [ { t: '降阶梯', c: '低危 HER2+ 考虑紫杉+曲单', b: '专家共识' } ] };
+            c.innerHTML = `<div class="card"><h2 class="font-bold mb-4">📚 指南速查</h2><div class="flex p-1 bg-gray-100 dark:bg-gray-800 rounded-lg mb-4">${['CSCO','NCCN','StGallen'].map(g => `<button onclick="activeGuide='${g}';render()" class="flex-1 py-2 text-xs font-bold rounded ${activeGuide===g?'bg-white shadow text-primary':'text-gray-400'}">${g}</button>`).join('')}</div><div class="space-y-3">${(data[activeGuide]||[]).map(i => `<div class="p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800"><div class="flex justify-between font-bold text-sm mb-1"><div>${i.t}</div><div class="text-[10px] px-1 bg-white dark:bg-slate-700 rounded">${i.b}</div></div><div class="text-xs opacity-60">${i.c}</div></div>`).join('')}</div></div>`;
+        }
+        function renderResearch(c) { c.innerHTML = `<div class="card"><h2 class="font-bold mb-4">📈 RWD 随访队列统计</h2><div class="result-box mb-4"><div class="text-xs opacity-60">有效样本量</div><div class="text-2xl font-bold">${patients.length}</div></div><button class="btn-outline w-full p-4 bg-emerald-600 text-white font-bold" onclick="exportToExcel()">一键导出 Excel 数据库</button></div>`; }
+        function renderMDT(c) { 
+            const list = patients.filter(p => p.type === '三阴性' || (p.stage && p.stage.includes('III')));
+            c.innerHTML = `<div class="card" style="border-left: 5px solid var(--mdt);"><h2 class="font-bold text-mdt mb-4">🗣️ MDT 会诊中心</h2>${list.map(p => `<div class="patient-card" style="border-left: 3px solid var(--mdt)"><div class="avatar mdt-av">${p.name[0]}</div><div class="flex-1 text-sm font-bold">${p.name} <span class="tag bg-purple-50 text-purple-600">${p.type}</span></div></div>`).join('') || '<p class="text-center text-xs opacity-40 py-5">暂无待会诊病例</p>'}</div>`; 
+        }
+        function renderBSA(c) { c.innerHTML = `<div class="card"><h2 class="font-bold mb-4">📏 剂量计算器</h2><div class="grid grid-cols-2 gap-4"><input type="number" id="bsa-h" oninput="calcBSA()" class="modal-input" placeholder="身高(cm)"><input type="number" id="bsa-w" oninput="calcBSA()" class="modal-input" placeholder="体重(kg)"></div><div class="result-box mt-4 font-bold text-3xl" id="bsa-res">-</div></div>`; }
+        function renderIdeas(c) { c.innerHTML = `<div class="card"><h2 class="font-bold mb-4">💡 科研挖掘</h2><div class="trend-card p-4"><div class="font-bold text-primary mb-1">🔥 亚组研究建议</div><p class="text-xs opacity-70">分析 Ki67 指数对化疗敏感性的预测价值。</p></div></div>`; }
+        function calcBSA() { const h = document.getElementById('bsa-h').value, w = document.getElementById('bsa-w').value; if(h && w) document.getElementById('bsa-res').innerText = (0.007184 * Math.pow(h, 0.725) * Math.pow(w, 0.425)).toFixed(2); }
+
+        function toggleSidebar(s) { document.getElementById('sidebar').classList.toggle('open', s); document.getElementById('sideOverlay').classList.toggle('active', s); }
+        function toggleDarkMode() { const isDark = document.documentElement.classList.toggle('dark'); document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light'); }
+        function showToast(m) { const t = document.getElementById('toast'); t.innerText=m; t.style.display='block'; setTimeout(()=>t.style.display='none', 2000); }
+        function resetApp() { if(confirm("重置系统？")) { localStorage.clear(); location.reload(); } }
+
+        navigate('dashboard');
+    </script>
+</body>
+</html>
